@@ -1,0 +1,95 @@
+﻿{% extends "base.html" %}
+{% block title %}Global Categories – ExpenseIQ Admin{% endblock %}
+{% block page_title %}Global Default Categories{% endblock %}
+{% block page_subtitle %}Manage system-wide expense and income categories available to all users{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-4">
+    <div class="eq-card p-4">
+      <h2 class="h6 fw-bold mb-3">Add Global Category</h2>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="create">
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Category Name</label>
+          <input type="text" name="name" maxlength="50" class="form-control" placeholder="e.g. Insurance" required>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Type</label>
+          <select name="type" class="form-select">
+            <option value="expense">Expense</option>
+            <option value="income">Income</option>
+          </select>
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-8">
+            <label class="form-label small fw-semibold">Icon</label>
+            <select name="icon" class="form-select">
+              {% for val, label in icon_choices %}
+              <option value="{{ val }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-4">
+            <label class="form-label small fw-semibold">Color</label>
+            <input type="color" name="color" value="#4f46e5" class="form-control form-control-color w-100">
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary w-100 fw-semibold">Create Global Category</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="eq-card p-4 mb-4">
+      <h2 class="h6 fw-bold mb-3">Global Expense Categories</h2>
+      <div class="row g-2">
+        {% for c in expense_categories %}
+        <div class="col-sm-6">
+          <div class="p-2 px-3 rounded-3 border d-flex align-items-center justify-content-between">
+            <div class="d-flex align-items-center gap-2">
+              <span class="eq-cat-badge" style="background: {{ c.color }}20; color: {{ c.color }};"><i class="bi {{ c.icon }}"></i></span>
+              <span class="fw-semibold small {% if not c.is_active %}text-decoration-line-through text-muted{% endif %}">{{ c.name }}</span>
+            </div>
+            <form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="toggle">
+              <input type="hidden" name="category_id" value="{{ c.id }}">
+              <button type="submit" class="btn btn-sm {% if c.is_active %}btn-outline-warning{% else %}btn-outline-success{% endif %}">
+                {% if c.is_active %}Disable{% else %}Enable{% endif %}
+              </button>
+            </form>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="eq-card p-4">
+      <h2 class="h6 fw-bold mb-3">Global Income Categories</h2>
+      <div class="row g-2">
+        {% for c in income_categories %}
+        <div class="col-sm-6">
+          <div class="p-2 px-3 rounded-3 border d-flex align-items-center justify-content-between">
+            <div class="d-flex align-items-center gap-2">
+              <span class="eq-cat-badge" style="background: {{ c.color }}20; color: {{ c.color }};"><i class="bi {{ c.icon }}"></i></span>
+              <span class="fw-semibold small {% if not c.is_active %}text-decoration-line-through text-muted{% endif %}">{{ c.name }}</span>
+            </div>
+            <form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="toggle">
+              <input type="hidden" name="category_id" value="{{ c.id }}">
+              <button type="submit" class="btn btn-sm {% if c.is_active %}btn-outline-warning{% else %}btn-outline-success{% endif %}">
+                {% if c.is_active %}Disable{% else %}Enable{% endif %}
+              </button>
+            </form>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+

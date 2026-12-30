@@ -1,0 +1,188 @@
+﻿{% extends "base.html" %}
+{% load finance_tags %}
+{% block title %}Admin Overview – ExpenseIQ{% endblock %}
+{% block page_title %}Admin Control Center{% endblock %}
+{% block page_subtitle %}Platform health, MongoDB collection telemetry, user activity, and audit monitoring{% endblock %}
+
+{% block content %}
+{% with m=overview.metrics %}
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="eq-kpi-card">
+      <div class="eq-kpi-label">Total Users</div>
+      <div class="eq-kpi-value mt-1">{{ m.total_users }}</div>
+      <div class="small text-muted">+{{ m.new_users_30d }} last 30d</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="eq-kpi-card">
+      <div class="eq-kpi-label">Active Users</div>
+      <div class="eq-kpi-value text-success mt-1">{{ m.active_users }}</div>
+      <div class="small text-muted">{{ m.suspended_users }} suspended</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="eq-kpi-card">
+      <div class="eq-kpi-label">Admin Roles</div>
+      <div class="eq-kpi-value text-primary mt-1">{{ m.admin_users }}</div>
+      <div class="small text-muted">Role-protected</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="eq-kpi-card">
+      <div class="eq-kpi-label">Transactions</div>
+      <div class="eq-kpi-value mt-1">{{ m.total_transactions }}</div>
+      <div class="small text-muted">Platform ledger count</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="eq-kpi-card">
+      <div class="eq-kpi-label">Active Budgets</div>
+      <div class="eq-kpi-value mt-1">{{ m.total_budgets }}</div>
+      <div class="small text-muted">{{ m.total_goals }} savings goals</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="eq-kpi-card">
+      <div class="eq-kpi-label">Active Sessions</div>
+      <div class="eq-kpi-value text-info mt-1">{{ m.active_sessions }}</div>
+      <div class="small text-muted">TTL-managed MongoDB</div>
+    </div>
+  </div>
+</div>
+{% endwith %}
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-7">
+    <div class="eq-card p-4 h-100">
+      <h2 class="h6 fw-bold mb-1">Platform Activity & New Signups (6 Months)</h2>
+      <small class="text-muted d-block mb-3">Monthly transaction volume & account growth</small>
+      <div class="eq-chart-box-sm"><canvas id="adminActivityChart"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="eq-card p-4 h-100">
+      <h2 class="h6 fw-bold mb-1">Most Used Expense Categories</h2>
+      <small class="text-muted d-block mb-3">Aggregated platform usage counts</small>
+      <div class="eq-chart-box-sm"><canvas id="adminCategoriesChart"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <!-- MongoDB Collections Health -->
+  <div class="col-lg-5">
+    <div class="eq-card p-4 h-100">
+      <h2 class="h6 fw-bold mb-3"><i class="bi bi-database-check text-success me-1"></i> MongoDB Collections & Indexes</h2>
+      <div class="table-responsive">
+        <table class="table eq-table align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Collection</th>
+              <th class="text-end">Documents</th>
+              <th class="text-end">Indexes</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for col in overview.collection_stats %}
+            <tr>
+              <td><code>{{ col.name }}</code></td>
+              <td class="text-end fw-semibold">{{ col.count }}</td>
+              <td class="text-end"><span class="badge text-bg-light border">{{ col.indexes }}</span></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recent Audit Events -->
+  <div class="col-lg-7">
+    <div class="eq-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h6 fw-bold mb-0">Recent Security & Audit Events</h2>
+        <a href="{% url 'admin_panel:audit_logs' %}" class="btn btn-sm btn-outline-primary">Full Audit Log</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table eq-table align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Actor</th>
+              <th>Action</th>
+              <th>IP</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for log in overview.recent_logs %}
+            <tr>
+              <td class="small text-muted">{{ log.created_at|local_dt:"%d %b %H:%M" }}</td>
+              <td class="fw-semibold small">{{ log.actor_username }}</td>
+              <td><span class="badge text-bg-light border">{{ log.action }}</span></td>
+              <td class="small"><code>{{ log.ip_address|default:"-" }}</code></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="text-center text-muted py-4">No audit events recorded yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script id="adminChartsData" type="application/json">{{ charts_json|safe }}</script>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const el = document.getElementById("adminChartsData");
+  if (!el || typeof Chart === "undefined") return;
+  const d = JSON.parse(el.textContent);
+  const reg = window.ExpenseIQ.registerChart;
+
+  const actCtx = document.getElementById("adminActivityChart");
+  if (actCtx) {
+    reg(new Chart(actCtx, {
+      type: "bar",
+      data: {
+        labels: d.trend_labels,
+        datasets: [
+          {
+            label: "Transactions Recorded",
+            data: d.trend_tx_counts,
+            backgroundColor: "rgba(79, 70, 229, 0.85)",
+            borderRadius: 6
+          },
+          {
+            label: "User Signups",
+            data: d.trend_signups,
+            backgroundColor: "rgba(16, 185, 129, 0.85)",
+            borderRadius: 6
+          }
+        ]
+      },
+      options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+    }));
+  }
+
+  const catCtx = document.getElementById("adminCategoriesChart");
+  if (catCtx && d.popular_categories.labels.length > 0) {
+    reg(new Chart(catCtx, {
+      type: "doughnut",
+      data: {
+        labels: d.popular_categories.labels,
+        datasets: [{
+          data: d.popular_categories.counts,
+          backgroundColor: ["#4f46e5", "#10b981", "#f59e0b", "#ef4444", "#0ea5e9", "#8b5cf6"]
+        }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, cutout: "60%", plugins: { legend: { position: "bottom" } } }
+    }));
+  }
+});
+</script>
+{% endblock %}
+

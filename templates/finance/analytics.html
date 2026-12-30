@@ -1,0 +1,141 @@
+﻿{% extends "base.html" %}
+{% load static finance_tags %}
+{% block title %}Spending Analytics – ExpenseIQ{% endblock %}
+{% block page_title %}Spending Pattern Analyzer{% endblock %}
+{% block page_subtitle %}Compare months, inspect highest spending categories, and discover behavioral patterns{% endblock %}
+
+{% block topbar_actions %}
+<form method="get" class="d-flex flex-wrap gap-2 align-items-center">
+  <select name="period" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()">
+    <option value="daily" {% if selected_period == 'daily' %}selected{% endif %}>Daily</option>
+    <option value="weekly" {% if selected_period == 'weekly' %}selected{% endif %}>Weekly</option>
+    <option value="monthly" {% if selected_period == 'monthly' %}selected{% endif %}>Monthly</option>
+    <option value="yearly" {% if selected_period == 'yearly' %}selected{% endif %}>Yearly</option>
+  </select>
+  <input type="month" name="month" value="{{ selected_month }}" class="form-control form-control-sm" style="width: auto;" onchange="this.form.submit()">
+</form>
+{% endblock %}
+
+{% block content %}
+<!-- Current vs Previous Month Comparison Cards -->
+{% with mc=analytics.month_comparison %}
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="eq-kpi-card">
+      <div class="eq-kpi-label">Spending: {{ mc.current_month }} vs {{ mc.previous_month }}</div>
+      <div class="d-flex align-items-baseline justify-content-between mt-2">
+        <span class="eq-kpi-value text-danger">{{ mc.current_expense|money:currency_code }}</span>
+        <span class="badge {% if mc.expense_diff > 0 %}text-bg-danger{% elif mc.expense_diff < 0 %}text-bg-success{% else %}text-bg-secondary{% endif %}">
+          {% if mc.expense_diff > 0 %}+{% endif %}{{ mc.expense_pct_change }}%
+        </span>
+      </div>
+      <div class="small text-muted mt-1">Previous month: {{ mc.previous_expense|money:currency_code }}</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="eq-kpi-card">
+      <div class="eq-kpi-label">Income: {{ mc.current_month }} vs {{ mc.previous_month }}</div>
+      <div class="d-flex align-items-baseline justify-content-between mt-2">
+        <span class="eq-kpi-value text-success">{{ mc.current_income|money:currency_code }}</span>
+      </div>
+      <div class="small text-muted mt-1">Previous month: {{ mc.previous_income|money:currency_code }}</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="eq-kpi-card">
+      <div class="eq-kpi-label">Net Savings Comparison</div>
+      <div class="d-flex align-items-baseline justify-content-between mt-2">
+        <span class="eq-kpi-value text-primary">{{ mc.current_savings|money:currency_code }}</span>
+      </div>
+      <div class="small text-muted mt-1">Previous month: {{ mc.previous_savings|money:currency_code }}</div>
+    </div>
+  </div>
+</div>
+{% endwith %}
+
+<!-- Charts Grid -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="eq-card p-4 h-100">
+      <h2 class="h6 fw-bold mb-1">{{ selected_period|capfirst }} Income vs Expenses</h2>
+      <small class="text-muted d-block mb-3">Granular spending timeline</small>
+      <div class="eq-chart-box"><canvas id="periodSeriesChart"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="eq-card p-4 h-100">
+      <h2 class="h6 fw-bold mb-1">Month-over-Month Category Comparison</h2>
+      <small class="text-muted d-block mb-3">{{ analytics.target_month }} vs {{ analytics.previous_month }}</small>
+      <div class="eq-chart-box"><canvas id="momCategoryChart"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="eq-card p-4 h-100">
+      <h2 class="h6 fw-bold mb-1">Spending by Day of Week (Last 90 Days)</h2>
+      <small class="text-muted d-block mb-3">Identify weekday vs weekend spending spikes</small>
+      <div class="eq-chart-box-sm"><canvas id="weekdayPatternChart"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="eq-card p-4 h-100">
+      <h2 class="h6 fw-bold mb-1">Payment Method Distribution</h2>
+      <small class="text-muted d-block mb-3">{{ analytics.target_month }} expense channels</small>
+      {% if analytics.payment_methods %}
+      <div class="eq-chart-box-sm"><canvas id="paymentMethodChart"></canvas></div>
+      {% else %}
+      <div class="text-center text-muted py-5">No expense data for this month.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Detailed Category Comparison & Ranking Table -->
+<div class="eq-card p-4">
+  <h2 class="h6 fw-bold mb-3">Category Variance & Highest Spending Breakdown ({{ analytics.target_month }})</h2>
+  <div class="table-responsive">
+    <table class="table eq-table align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Category</th>
+          <th class="text-end">{{ analytics.target_month }}</th>
+          <th class="text-end">{{ analytics.previous_month }}</th>
+          <th class="text-end">Variance</th>
+          <th class="text-end">Tx Count</th>
+          <th class="text-end">Avg Tx</th>
+          <th class="text-end">Share %</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in analytics.category_comparison %}
+        <tr>
+          <td>
+            <span class="fw-semibold">
+              <i class="bi {{ row.icon }} me-1" style="color: {{ row.color }};"></i>{{ row.name }}
+            </span>
+          </td>
+          <td class="text-end fw-bold">{{ row.current|money:currency_code }}</td>
+          <td class="text-end text-muted">{{ row.previous|money:currency_code }}</td>
+          <td class="text-end">
+            <span class="badge {% if row.diff > 0 %}text-bg-danger{% elif row.diff < 0 %}text-bg-success{% else %}text-bg-light border{% endif %}">
+              {% if row.diff > 0 %}+{% endif %}{{ row.diff|money:currency_code }} ({{ row.pct_change }}%)
+            </span>
+          </td>
+          <td class="text-end">{{ row.count }}</td>
+          <td class="text-end">{{ row.avg_transaction|money:currency_code }}</td>
+          <td class="text-end fw-semibold">{{ row.share_pct }}%</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-muted py-4">No category comparison data available for this month.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script id="analyticsPayload" type="application/json">{{ analytics_json|safe }}</script>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/analytics.js' %}?v=20261230fix3"></script>
+{% endblock %}
+

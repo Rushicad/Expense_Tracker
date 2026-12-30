@@ -1,0 +1,56 @@
+﻿{% extends "base_auth.html" %}
+{% block title %}Create Account – ExpenseIQ{% endblock %}
+{% block content %}
+<h2 class="h4 fw-bold mb-1">Create your account</h2>
+<p class="text-muted small mb-4">Start tracking income, expenses, and monthly savings in seconds.</p>
+
+<form method="post" novalidate>
+  {% csrf_token %}
+  <div class="mb-3">
+    <label for="{{ form.full_name.id_for_label }}" class="form-label fw-semibold small">Full Name</label>
+    {{ form.full_name }}
+    {% if form.full_name.errors %}<div class="text-danger small mt-1">{{ form.full_name.errors.0 }}</div>{% endif %}
+  </div>
+
+  <div class="row g-2 mb-3">
+    <div class="col-md-7">
+      <label for="{{ form.username.id_for_label }}" class="form-label fw-semibold small">Username</label>
+      {{ form.username }}
+      {% if form.username.errors %}<div class="text-danger small mt-1">{{ form.username.errors.0 }}</div>{% endif %}
+    </div>
+    <div class="col-md-5">
+      <label for="{{ form.currency.id_for_label }}" class="form-label fw-semibold small">Currency</label>
+      {{ form.currency }}
+    </div>
+  </div>
+
+  <div class="mb-3">
+    <label for="{{ form.email.id_for_label }}" class="form-label fw-semibold small">Email Address</label>
+    {{ form.email }}
+    {% if form.email.errors %}<div class="text-danger small mt-1">{{ form.email.errors.0 }}</div>{% endif %}
+  </div>
+
+  <div class="row g-2 mb-3">
+    <div class="col-md-6">
+      <label for="{{ form.password.id_for_label }}" class="form-label fw-semibold small">Password</label>
+      {{ form.password }}
+      {% if form.password.errors %}<div class="text-danger small mt-1">{{ form.password.errors.0 }}</div>{% endif %}
+    </div>
+    <div class="col-md-6">
+      <label for="{{ form.confirm_password.id_for_label }}" class="form-label fw-semibold small">Confirm Password</label>
+      {{ form.confirm_password }}
+      {% if form.confirm_password.errors %}<div class="text-danger small mt-1">{{ form.confirm_password.errors.0 }}</div>{% endif %}
+    </div>
+  </div>
+
+  <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">
+    <i class="bi bi-person-plus me-1"></i> Create Account
+  </button>
+</form>
+
+<div class="mt-4 pt-3 border-top text-center small">
+  Already have an account?
+  <a href="{% url 'accounts:login' %}" class="fw-semibold text-decoration-none">Sign in here</a>
+</div>
+{% endblock %}
+

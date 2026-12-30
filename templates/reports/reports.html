@@ -1,0 +1,204 @@
+﻿{% extends "base.html" %}
+{% load finance_tags %}
+{% block title %}Financial Reports – ExpenseIQ{% endblock %}
+{% block page_title %}Financial Reports & Exports{% endblock %}
+{% block page_subtitle %}Processed with Pandas &bull; Export styled Excel (OpenPyXL), PDF (ReportLab), and CSV{% endblock %}
+
+{% block topbar_actions %}
+<a href="{% url 'reports:export_excel' %}?{{ request.GET.urlencode }}" class="btn btn-success btn-sm fw-semibold">
+  <i class="bi bi-file-earmark-excel me-1"></i> Excel (.xlsx)
+</a>
+<a href="{% url 'reports:export_pdf' %}?{{ request.GET.urlencode }}" class="btn btn-danger btn-sm fw-semibold">
+  <i class="bi bi-file-earmark-pdf me-1"></i> PDF (.pdf)
+</a>
+<a href="{% url 'reports:export_csv' %}?{{ request.GET.urlencode }}" class="btn btn-outline-secondary btn-sm fw-semibold">
+  <i class="bi bi-filetype-csv me-1"></i> CSV
+</a>
+{% endblock %}
+
+{% block content %}
+<!-- Report Criteria Filter -->
+<div class="eq-card p-3 p-md-4 mb-4">
+  <form method="get" class="row g-2 align-items-end">
+    <div class="col-6 col-md-2">
+      <label class="form-label small fw-semibold mb-1">Type</label>
+      <select name="type" class="form-select form-select-sm">
+        <option value="">All Types</option>
+        <option value="expense" {% if filters.type == 'expense' %}selected{% endif %}>Expense Only</option>
+        <option value="income" {% if filters.type == 'income' %}selected{% endif %}>Income Only</option>
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label small fw-semibold mb-1">Category</label>
+      <select name="category_id" class="form-select form-select-sm">
+        <option value="">All Categories</option>
+        {% for c in categories %}
+        <option value="{{ c.id }}" {% if filters.category_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label small fw-semibold mb-1">Quick Period</label>
+      <select name="quick_range" class="form-select form-select-sm">
+        <option value="">All Time / Custom</option>
+        <option value="today" {% if filters.quick_range == 'today' %}selected{% endif %}>Today</option>
+        <option value="this_week" {% if filters.quick_range == 'this_week' %}selected{% endif %}>This Week</option>
+        <option value="this_month" {% if filters.quick_range == 'this_month' %}selected{% endif %}>This Month</option>
+        <option value="last_month" {% if filters.quick_range == 'last_month' %}selected{% endif %}>Last Month</option>
+        <option value="this_year" {% if filters.quick_range == 'this_year' %}selected{% endif %}>This Year</option>
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label small fw-semibold mb-1">From Date</label>
+      <input type="date" name="start_date" value="{{ filters.start_date }}" class="form-control form-control-sm">
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label small fw-semibold mb-1">To Date</label>
+      <input type="date" name="end_date" value="{{ filters.end_date }}" class="form-control form-control-sm">
+    </div>
+    <div class="col-6 col-md-2 d-flex gap-2">
+      <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Generate Preview</button>
+      <a href="{% url 'reports:index' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+    </div>
+  </form>
+</div>
+
+<!-- Pandas Executive KPIs -->
+{% with s=report.summary %}
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3">
+    <div class="eq-kpi-card">
+      <div class="eq-kpi-label">Total Income</div>
+      <div class="eq-kpi-value text-success mt-1">{{ s.total_income|money:currency_code }}</div>
+      <div class="small text-muted">{{ s.income_count }} entries</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="eq-kpi-card">
+      <div class="eq-kpi-label">Total Expenses</div>
+      <div class="eq-kpi-value text-danger mt-1">{{ s.total_expense|money:currency_code }}</div>
+      <div class="small text-muted">{{ s.expense_count }} entries &bull; Avg {{ s.avg_expense|money:currency_code }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="eq-kpi-card">
+      <div class="eq-kpi-label">Net Savings</div>
+      <div class="eq-kpi-value text-primary mt-1">{{ s.net_savings|money:currency_code }}</div>
+      <div class="small text-muted">{{ s.savings_rate_pct }}% savings rate</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="eq-kpi-card">
+      <div class="eq-kpi-label">Highest Spend Category</div>
+      <div class="h5 fw-bold mt-2 mb-0">{{ s.highest_category }}</div>
+      <div class="small text-muted">{{ s.highest_category_amount|money:currency_code }}</div>
+    </div>
+  </div>
+</div>
+{% endwith %}
+
+<div class="row g-4 mb-4">
+  <!-- Category Summary Table -->
+  <div class="col-lg-7">
+    <div class="eq-card p-4 h-100">
+      <h2 class="h6 fw-bold mb-3">Pandas Category Aggregation</h2>
+      <div class="table-responsive">
+        <table class="table eq-table align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Type</th>
+              <th>Category</th>
+              <th class="text-end">Count</th>
+              <th class="text-end">Total</th>
+              <th class="text-end">Average</th>
+              <th class="text-end">Share</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in report.category_rows %}
+            <tr>
+              <td><span class="badge {% if row.type == 'income' %}text-bg-success{% else %}text-bg-danger{% endif %}">{{ row.type|capfirst }}</span></td>
+              <td class="fw-semibold">{{ row.category }}</td>
+              <td class="text-end">{{ row.count }}</td>
+              <td class="text-end fw-bold">{{ row.total|money:currency_code }}</td>
+              <td class="text-end">{{ row.average|money:currency_code }}</td>
+              <td class="text-end">{{ row.share_pct }}%</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" class="text-center text-muted py-4">No matching transactions.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Monthly Trend Table -->
+  <div class="col-lg-5">
+    <div class="eq-card p-4 h-100">
+      <h2 class="h6 fw-bold mb-3">Monthly Summary Table</h2>
+      <div class="table-responsive">
+        <table class="table eq-table align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Month</th>
+              <th class="text-end">Income</th>
+              <th class="text-end">Expenses</th>
+              <th class="text-end">Savings</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in report.monthly_rows %}
+            <tr>
+              <td class="fw-semibold">{{ row.month }}</td>
+              <td class="text-end text-success">{{ row.income|money:currency_code }}</td>
+              <td class="text-end text-danger">{{ row.expense|money:currency_code }}</td>
+              <td class="text-end fw-bold">{{ row.net_savings|money:currency_code }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="text-center text-muted py-4">No monthly rows available.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Transactions Preview -->
+<div class="eq-card p-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="h6 fw-bold mb-0">Included Transactions Preview ({{ report.summary.transaction_count }} total)</h2>
+    <span class="small text-muted">Generated {{ report.generated_at }}</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table eq-table align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Type</th>
+          <th>Category</th>
+          <th>Title</th>
+          <th>Method</th>
+          <th class="text-end">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for tx in report.transactions|slice:":30" %}
+        <tr>
+          <td class="small text-muted">{{ tx.date }}</td>
+          <td><span class="badge {% if tx.type == 'income' %}text-bg-success{% else %}text-bg-danger{% endif %}">{{ tx.type|capfirst }}</span></td>
+          <td>{{ tx.category }}</td>
+          <td class="fw-semibold">{{ tx.title }}</td>
+          <td class="small">{{ tx.payment_method }}</td>
+          <td class="text-end fw-bold">{{ tx.amount|money:currency_code }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="text-center text-muted py-4">No transactions matched your report filter.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+

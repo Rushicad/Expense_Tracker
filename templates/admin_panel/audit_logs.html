@@ -1,0 +1,113 @@
+﻿{% extends "base.html" %}
+{% load finance_tags %}
+{% block title %}Audit & Sessions – ExpenseIQ Admin{% endblock %}
+{% block page_title %}Audit Logs & Active Sessions{% endblock %}
+{% block page_subtitle %}Inspect security events and manage active user sessions across the platform{% endblock %}
+
+{% block content %}
+<!-- Active Sessions Monitor -->
+<div class="eq-card p-4 mb-4">
+  <h2 class="h6 fw-bold mb-3"><i class="bi bi-laptop text-primary me-1"></i> Active Platform Sessions</h2>
+  <div class="table-responsive">
+    <table class="table eq-table align-middle mb-0">
+      <thead>
+        <tr>
+          <th>User</th>
+          <th>Role</th>
+          <th>IP</th>
+          <th>Device / User Agent</th>
+          <th>Expires</th>
+          <th class="text-end">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sess in active_sessions %}
+        <tr>
+          <td>
+            <div class="fw-semibold">{{ sess.username }}</div>
+            <div class="small text-muted">{{ sess.email }}</div>
+          </td>
+          <td><span class="badge {% if sess.role == 'admin' %}text-bg-dark{% else %}text-bg-secondary{% endif %}">{{ sess.role|upper }}</span></td>
+          <td><code>{{ sess.ip_address }}</code></td>
+          <td class="small text-truncate" style="max-width: 260px;">{{ sess.user_agent }}</td>
+          <td class="small">{{ sess.expire_date|local_dt:"%d %b %Y %H:%M" }}</td>
+          <td class="text-end">
+            {% if not sess.is_current %}
+            <form method="post" action="{% url 'admin_panel:revoke_session' sess.id %}" class="d-inline">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-sm btn-outline-danger">Terminate</button>
+            </form>
+            {% else %}
+            <span class="badge text-bg-success">Your Session</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="text-center text-muted py-3">No active sessions.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Audit Logs Filter & Table -->
+<div class="eq-card p-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h2 class="h6 fw-bold mb-0"><i class="bi bi-journal-check text-primary me-1"></i> Security & Activity Audit Trail</h2>
+    <form method="get" class="d-flex gap-2">
+      <select name="action" class="form-select form-select-sm">
+        <option value="">All Actions</option>
+        {% for act in logs_data.actions %}
+        <option value="{{ act }}" {% if filters.action == act %}selected{% endif %}>{{ act }}</option>
+        {% endfor %}
+      </select>
+      <input type="text" name="search" value="{{ filters.search }}" class="form-control form-control-sm" placeholder="Search actor or target...">
+      <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+    </form>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table eq-table align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Actor</th>
+          <th>Action</th>
+          <th>Target</th>
+          <th>Details</th>
+          <th>IP</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs_data.items %}
+        <tr>
+          <td class="small text-muted text-nowrap">{{ log.created_at|local_dt:"%Y-%m-%d %H:%M:%S" }}</td>
+          <td class="fw-semibold small">{{ log.actor_username }}</td>
+          <td><span class="badge text-bg-light border">{{ log.action }}</span></td>
+          <td class="small">{{ log.target_type }} {% if log.target_id %}<code>{{ log.target_id|slice:":8" }}</code>{% endif %}</td>
+          <td class="small text-muted">{{ log.details }}</td>
+          <td class="small"><code>{{ log.ip_address|default:"-" }}</code></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="text-center text-muted py-4">No audit entries matched.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if logs_data.pagination.total_pages > 1 %}
+  <nav class="mt-3 d-flex justify-content-between align-items-center">
+    <span class="small text-muted">Page {{ logs_data.pagination.page }} of {{ logs_data.pagination.total_pages }}</span>
+    <ul class="pagination pagination-sm mb-0">
+      {% if logs_data.pagination.has_prev %}
+      <li class="page-item"><a class="page-link" href="?page={{ logs_data.pagination.prev_page }}&action={{ filters.action }}&search={{ filters.search }}">Previous</a></li>
+      {% endif %}
+      {% if logs_data.pagination.has_next %}
+      <li class="page-item"><a class="page-link" href="?page={{ logs_data.pagination.next_page }}&action={{ filters.action }}&search={{ filters.search }}">Next</a></li>
+      {% endif %}
+    </ul>
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}
+

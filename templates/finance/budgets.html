@@ -1,0 +1,163 @@
+﻿{% extends "base.html" %}
+{% load finance_tags %}
+{% block title %}Monthly Budgets – ExpenseIQ{% endblock %}
+{% block page_title %}Monthly Budget Planner{% endblock %}
+{% block page_subtitle %}Set overall and per-category monthly limits with automatic alerts{% endblock %}
+
+{% block topbar_actions %}
+<form method="get" class="d-flex align-items-center gap-2">
+  <input type="month" name="month" value="{{ selected_month }}" class="form-control form-control-sm" onchange="this.form.submit()">
+</form>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <!-- Add / Update Budget -->
+  <div class="col-lg-4">
+    <div class="eq-card p-4 mb-3">
+      <h2 class="h6 fw-bold mb-3"><i class="bi bi-bullseye text-primary me-1"></i> Set / Update Budget ({{ selected_month }})</h2>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="upsert">
+        <input type="hidden" name="month" value="{{ selected_month }}">
+
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Scope / Category</label>
+          <select name="category_id" class="form-select">
+            <option value="">Overall Monthly Budget (All Categories)</option>
+            {% for c in expense_categories %}
+            <option value="{{ c.id }}">{{ c.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-7">
+            <label class="form-label small fw-semibold">Monthly Limit ({{ currency_symbol }})</label>
+            <input type="number" name="amount" step="0.01" min="1" class="form-control" placeholder="1000.00" required>
+          </div>
+          <div class="col-5">
+            <label class="form-label small fw-semibold">Alert At (%)</label>
+            <input type="number" name="alert_threshold" min="10" max="100" value="80" class="form-control" required>
+          </div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Notes</label>
+          <input type="text" name="notes" maxlength="300" class="form-control" placeholder="Optional budget target note">
+        </div>
+        <button type="submit" class="btn btn-primary w-100 fw-semibold">Save Budget</button>
+      </form>
+    </div>
+
+    <div class="eq-card p-4">
+      <h3 class="h6 fw-bold mb-2">Quick Rollover</h3>
+      <p class="small text-muted mb-3">Copy any missing overall or category budgets from last month into {{ selected_month }}.</p>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="copy_previous">
+        <input type="hidden" name="month" value="{{ selected_month }}">
+        <button type="submit" class="btn btn-outline-primary btn-sm w-100">
+          <i class="bi bi-copy me-1"></i> Copy Previous Month's Budgets
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Budget Progress Cards -->
+  <div class="col-lg-8">
+    <!-- Overall Monthly Summary -->
+    <div class="eq-card p-4 mb-4">
+      <div class="row g-3 align-items-center">
+        <div class="col-md-4">
+          <div class="small text-muted fw-semibold">Effective Budget</div>
+          <div class="fs-4 fw-bold">{{ budget_data.effective_monthly_budget|money:currency_code }}</div>
+        </div>
+        <div class="col-md-4">
+          <div class="small text-muted fw-semibold">Spent in {{ selected_month }}</div>
+          <div class="fs-4 fw-bold text-danger">{{ budget_data.total_month_spent|money:currency_code }}</div>
+        </div>
+        <div class="col-md-4">
+          <div class="small text-muted fw-semibold">Remaining</div>
+          <div class="fs-4 fw-bold {% if budget_data.effective_remaining_budget < 0 %}text-danger{% else %}text-success{% endif %}">
+            {{ budget_data.effective_remaining_budget|money:currency_code }}
+          </div>
+        </div>
+      </div>
+
+      {% if budget_data.overall_budget %}
+      {% with ob=budget_data.overall_budget %}
+      <hr>
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <div>
+          <span class="fw-bold">Overall Monthly Cap</span>
+          <span class="badge {% if ob.status == 'exceeded' %}text-bg-danger{% elif ob.status == 'warning' %}text-bg-warning{% else %}text-bg-success{% endif %} ms-2">
+            {{ ob.status|upper }} ({{ ob.percent_used }}%)
+          </span>
+        </div>
+        <form method="post" onsubmit="return confirm('Remove overall budget?');">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="delete">
+          <input type="hidden" name="month" value="{{ selected_month }}">
+          <input type="hidden" name="budget_id" value="{{ ob.id }}">
+          <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+        </form>
+      </div>
+      <div class="progress" style="height: 12px;">
+        <div class="progress-bar {% if ob.status == 'exceeded' %}bg-danger{% elif ob.status == 'warning' %}bg-warning{% else %}bg-success{% endif %}"
+             style="width: {{ ob.progress_bar_pct }}%;"></div>
+      </div>
+      {% endwith %}
+      {% endif %}
+    </div>
+
+    <!-- Category Budgets List -->
+    <div class="eq-card p-4">
+      <h2 class="h6 fw-bold mb-3">Category Budgets</h2>
+      {% for cb in budget_data.category_budgets %}
+      <div class="p-3 rounded-3 border mb-3">
+        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+          <div class="d-flex align-items-center gap-2">
+            <span class="eq-cat-badge" style="background: {{ cb.color }}20; color: {{ cb.color }};">
+              <i class="bi {{ cb.icon }}"></i>
+            </span>
+            <div>
+              <div class="fw-bold">{{ cb.category_name }}</div>
+              <div class="small text-muted">
+                Spent {{ cb.spent|money:currency_code }} of {{ cb.amount|money:currency_code }}
+                &bull; Alert @ {{ cb.alert_threshold }}%
+              </div>
+            </div>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <span class="badge {% if cb.status == 'exceeded' %}text-bg-danger{% elif cb.status == 'warning' %}text-bg-warning{% else %}text-bg-success{% endif %}">
+              {{ cb.percent_used }}%
+            </span>
+            <form method="post" onsubmit="return confirm('Remove budget for {{ cb.category_name }}?');">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="delete">
+              <input type="hidden" name="month" value="{{ selected_month }}">
+              <input type="hidden" name="budget_id" value="{{ cb.id }}">
+              <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+            </form>
+          </div>
+        </div>
+        <div class="progress" style="height: 8px;">
+          <div class="progress-bar {% if cb.status == 'exceeded' %}bg-danger{% elif cb.status == 'warning' %}bg-warning{% else %}bg-primary{% endif %}"
+               style="width: {{ cb.progress_bar_pct }}%;"></div>
+        </div>
+        <div class="d-flex justify-content-between small mt-2">
+          <span class="text-muted">{{ cb.notes }}</span>
+          <span class="fw-semibold {% if cb.remaining < 0 %}text-danger{% else %}text-success{% endif %}">
+            {% if cb.remaining < 0 %}Over by {{ cb.remaining|abs_val|money:currency_code }}{% else %}{{ cb.remaining|money:currency_code }} left{% endif %}
+          </span>
+        </div>
+      </div>
+      {% empty %}
+      <div class="text-center text-muted py-4">
+        No category-specific budgets configured for {{ selected_month }}.
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+

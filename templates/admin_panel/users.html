@@ -1,0 +1,111 @@
+﻿{% extends "base.html" %}
+{% load finance_tags %}
+{% block title %}User Management – ExpenseIQ Admin{% endblock %}
+{% block page_title %}User Management{% endblock %}
+{% block page_subtitle %}Manage registered accounts, roles, and active status{% endblock %}
+
+{% block content %}
+<div class="eq-card p-3 p-md-4 mb-4">
+  <form method="get" class="row g-2 align-items-end">
+    <div class="col-md-5">
+      <label class="form-label small fw-semibold mb-1">Search User</label>
+      <input type="text" name="search" value="{{ filters.search }}" class="form-control form-control-sm" placeholder="Username, full name, or email">
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label small fw-semibold mb-1">Role</label>
+      <select name="role" class="form-select form-select-sm">
+        <option value="">All Roles</option>
+        <option value="user" {% if filters.role == 'user' %}selected{% endif %}>User</option>
+        <option value="admin" {% if filters.role == 'admin' %}selected{% endif %}>Admin</option>
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label small fw-semibold mb-1">Status</label>
+      <select name="status" class="form-select form-select-sm">
+        <option value="">All Status</option>
+        <option value="active" {% if filters.status == 'active' %}selected{% endif %}>Active</option>
+        <option value="suspended" {% if filters.status == 'suspended' %}selected{% endif %}>Suspended</option>
+      </select>
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Filter</button>
+      <a href="{% url 'admin_panel:users' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+    </div>
+  </form>
+</div>
+
+<div class="eq-card p-4">
+  <div class="table-responsive">
+    <table class="table eq-table align-middle mb-0">
+      <thead>
+        <tr>
+          <th>User</th>
+          <th>Role</th>
+          <th>Status</th>
+          <th class="text-end">Tx Count</th>
+          <th class="text-end">Budgets</th>
+          <th>Joined</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users_data.items %}
+        <tr>
+          <td>
+            <div class="fw-bold">{{ u.full_name }}</div>
+            <div class="small text-muted">@{{ u.username }} &bull; {{ u.email }}</div>
+          </td>
+          <td>
+            <span class="badge {% if u.role == 'admin' %}text-bg-dark{% else %}text-bg-secondary{% endif %}">{{ u.role|upper }}</span>
+          </td>
+          <td>
+            {% if u.is_active %}
+            <span class="badge text-bg-success">Active</span>
+            {% else %}
+            <span class="badge text-bg-danger">Suspended</span>
+            {% endif %}
+          </td>
+          <td class="text-end">{{ u.tx_count }}</td>
+          <td class="text-end">{{ u.budget_count }}</td>
+          <td class="small text-muted">{{ u.created_at|local_dt:"%d %b %Y" }}</td>
+          <td class="text-end text-nowrap">
+            {% if u.id != current_user.id %}
+            <form method="post" class="d-inline">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="toggle_status">
+              <input type="hidden" name="user_id" value="{{ u.id }}">
+              <button type="submit" class="btn btn-sm {% if u.is_active %}btn-outline-warning{% else %}btn-outline-success{% endif %}">
+                {% if u.is_active %}Suspend{% else %}Activate{% endif %}
+              </button>
+            </form>
+            <form method="post" class="d-inline">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="change_role">
+              <input type="hidden" name="user_id" value="{{ u.id }}">
+              <input type="hidden" name="role" value="{% if u.role == 'admin' %}user{% else %}admin{% endif %}">
+              <button type="submit" class="btn btn-sm btn-outline-primary">
+                {% if u.role == 'admin' %}Make User{% else %}Make Admin{% endif %}
+              </button>
+            </form>
+            {% if u.role != 'admin' %}
+            <form method="post" class="d-inline" onsubmit="return confirm('Permanently delete {{ u.username }} and all their data?');">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="delete_user">
+              <input type="hidden" name="user_id" value="{{ u.id }}">
+              <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+            </form>
+            {% endif %}
+            {% else %}
+            <span class="badge text-bg-light border">Current Admin</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-muted py-4">No users found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+

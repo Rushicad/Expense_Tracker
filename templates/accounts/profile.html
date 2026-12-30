@@ -1,0 +1,146 @@
+﻿{% extends "base.html" %}
+{% load finance_tags %}
+{% block title %}Profile & Security – ExpenseIQ{% endblock %}
+{% block page_title %}Profile & Security{% endblock %}
+{% block page_subtitle %}Manage your personal preferences, password, and active MongoDB sessions{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <!-- Profile Details -->
+  <div class="col-lg-6">
+    <div class="eq-card p-4 h-100">
+      <div class="d-flex align-items-center gap-3 mb-4 pb-3 border-bottom">
+        <span class="eq-avatar fs-5" style="width: 52px; height: 52px; background: {{ current_user.avatar_color }};">
+          {{ current_user.initials }}
+        </span>
+        <div>
+          <h2 class="h5 fw-bold mb-0">{{ current_user.full_name }}</h2>
+          <div class="text-muted small">@{{ current_user.username }} &bull; Role: <span class="badge text-bg-secondary">{{ current_user.role|upper }}</span></div>
+        </div>
+      </div>
+
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="update_profile">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label fw-semibold small">Full Name</label>
+            {{ profile_form.full_name }}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold small">Email</label>
+            {{ profile_form.email }}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold small">Display Currency</label>
+            {{ profile_form.currency }}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold small">Monthly Savings Target</label>
+            {{ profile_form.monthly_savings_target }}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold small">Phone</label>
+            {{ profile_form.phone }}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold small">Avatar Accent</label>
+            {{ profile_form.avatar_color }}
+          </div>
+          <div class="col-12">
+            <label class="form-label fw-semibold small">Personal Finance Bio / Motto</label>
+            {{ profile_form.bio }}
+          </div>
+          <div class="col-12">
+            <button type="submit" class="btn btn-primary">
+              <i class="bi bi-check2-circle me-1"></i> Save Profile Changes
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Change Password -->
+  <div class="col-lg-6">
+    <div class="eq-card p-4 h-100">
+      <h2 class="h5 fw-bold mb-1"><i class="bi bi-shield-lock text-primary me-1"></i> Change Password</h2>
+      <p class="text-muted small mb-4">Updating your password rotates your session and signs out other active devices.</p>
+
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="change_password">
+        <div class="mb-3">
+          <label class="form-label fw-semibold small">Current Password</label>
+          {{ password_form.current_password }}
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold small">New Password</label>
+          {{ password_form.new_password }}
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold small">Confirm New Password</label>
+          {{ password_form.confirm_password }}
+        </div>
+        <button type="submit" class="btn btn-dark">
+          <i class="bi bi-key me-1"></i> Update Password
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Active Sessions -->
+  <div class="col-12">
+    <div class="eq-card p-4">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <h2 class="h5 fw-bold mb-0"><i class="bi bi-laptop text-primary me-1"></i> Active Sessions</h2>
+          <small class="text-muted">Sessions are stored in MongoDB with automatic TTL expiration.</small>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table eq-table align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Device / User Agent</th>
+              <th>IP Address</th>
+              <th>Started</th>
+              <th>Expires</th>
+              <th class="text-end">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for sess in active_sessions %}
+            <tr>
+              <td>
+                <div class="fw-semibold text-truncate" style="max-width: 360px;">{{ sess.user_agent }}</div>
+                {% if sess.is_current %}
+                <span class="badge text-bg-success">Current Session</span>
+                {% endif %}
+              </td>
+              <td><code>{{ sess.ip_address }}</code></td>
+              <td>{{ sess.created_at|local_dt:"%d %b %Y %H:%M" }}</td>
+              <td>{{ sess.expire_date|local_dt:"%d %b %Y %H:%M" }}</td>
+              <td class="text-end">
+                {% if not sess.is_current %}
+                <form method="post" action="{% url 'accounts:revoke_session' sess.id %}" class="d-inline">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-outline-danger btn-sm">Revoke</button>
+                </form>
+                {% else %}
+                <span class="text-muted small">Active</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center text-muted py-3">No active sessions found.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+

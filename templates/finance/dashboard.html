@@ -1,0 +1,386 @@
+{% extends "base.html" %}
+{% load static finance_tags %}
+{% block title %}Dashboard – ExpenseIQ{% endblock %}
+{% block page_title %}Financial Dashboard{% endblock %}
+{% block page_subtitle %}Real-time overview of income, expenses, budgets, and savings{% endblock %}
+
+{% block topbar_actions %}
+<button class="btn btn-success btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#addTransactionModal" data-quick-tx-type="income">
+  <i class="bi bi-plus-lg"></i> <span class="d-none d-sm-inline">Income</span>
+</button>
+<button class="btn btn-primary btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#addTransactionModal" data-quick-tx-type="expense">
+  <i class="bi bi-dash-lg"></i> <span class="d-none d-sm-inline">Expense</span>
+</button>
+{% endblock %}
+
+{% block content %}
+<!-- 6 Required Summary Cards -->
+<div class="row g-3 mb-4">
+  <!-- 1. Total Income -->
+  <div class="col-12 col-sm-6 col-xl-4 col-xxl-2">
+    <div class="eq-kpi-card">
+      <div class="d-flex justify-content-between align-items-start mb-2">
+        <span class="eq-kpi-label">Total Income</span>
+        <span class="eq-kpi-icon" style="background: var(--eq-emerald-soft); color: var(--eq-emerald);">
+          <i class="bi bi-arrow-down-left-circle-fill"></i>
+        </span>
+      </div>
+      <div class="eq-kpi-value text-success" data-testid="card-total-income">{{ summary.cards.total_income|money:currency_code }}</div>
+      <div class="text-muted small mt-1">{{ summary.cards.income_count }} income entries</div>
+    </div>
+  </div>
+
+  <!-- 2. Total Expenses -->
+  <div class="col-12 col-sm-6 col-xl-4 col-xxl-2">
+    <div class="eq-kpi-card">
+      <div class="d-flex justify-content-between align-items-start mb-2">
+        <span class="eq-kpi-label">Total Expenses</span>
+        <span class="eq-kpi-icon" style="background: var(--eq-rose-soft); color: var(--eq-rose);">
+          <i class="bi bi-arrow-up-right-circle-fill"></i>
+        </span>
+      </div>
+      <div class="eq-kpi-value text-danger" data-testid="card-total-expenses">{{ summary.cards.total_expenses|money:currency_code }}</div>
+      <div class="text-muted small mt-1">{{ summary.cards.expense_count }} expense entries</div>
+    </div>
+  </div>
+
+  <!-- 3. Current Balance -->
+  <div class="col-12 col-sm-6 col-xl-4 col-xxl-2">
+    <div class="eq-kpi-card">
+      <div class="d-flex justify-content-between align-items-start mb-2">
+        <span class="eq-kpi-label">Current Balance</span>
+        <span class="eq-kpi-icon" style="background: var(--eq-primary-soft); color: var(--eq-primary);">
+          <i class="bi bi-bank2"></i>
+        </span>
+      </div>
+      <div class="eq-kpi-value" data-testid="card-current-balance">{{ summary.cards.current_balance|money:currency_code }}</div>
+      <div class="text-muted small mt-1">Net cumulative cashflow</div>
+    </div>
+  </div>
+
+  <!-- 4. Monthly Savings -->
+  <div class="col-12 col-sm-6 col-xl-4 col-xxl-2">
+    <div class="eq-kpi-card">
+      <div class="d-flex justify-content-between align-items-start mb-2">
+        <span class="eq-kpi-label">Monthly Savings</span>
+        <span class="eq-kpi-icon" style="background: var(--eq-sky-soft); color: var(--eq-sky);">
+          <i class="bi bi-piggy-bank-fill"></i>
+        </span>
+      </div>
+      <div class="eq-kpi-value {% if summary.cards.monthly_savings >= 0 %}text-primary{% else %}text-danger{% endif %}" data-testid="card-monthly-savings">
+        {{ summary.cards.monthly_savings|money:currency_code }}
+      </div>
+      <div class="text-muted small mt-1">{{ summary.cards.savings_rate_pct }}% savings rate</div>
+    </div>
+  </div>
+
+  <!-- 5. Monthly Budget -->
+  <div class="col-12 col-sm-6 col-xl-4 col-xxl-2">
+    <div class="eq-kpi-card">
+      <div class="d-flex justify-content-between align-items-start mb-2">
+        <span class="eq-kpi-label">Monthly Budget</span>
+        <span class="eq-kpi-icon" style="background: var(--eq-amber-soft); color: var(--eq-amber);">
+          <i class="bi bi-bullseye"></i>
+        </span>
+      </div>
+      <div class="eq-kpi-value" data-testid="card-monthly-budget">{{ summary.cards.monthly_budget|money:currency_code }}</div>
+      <div class="text-muted small mt-1">
+        {% if summary.cards.budget_source == 'unset' %}
+        <a href="{% url 'finance:budgets' %}" class="text-decoration-none fw-semibold">Set monthly budget &rarr;</a>
+        {% else %}
+        {{ summary.cards.budget_used_pct }}% utilized ({{ summary.current_month }})
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. Remaining Budget -->
+  <div class="col-12 col-sm-6 col-xl-4 col-xxl-2">
+    <div class="eq-kpi-card">
+      <div class="d-flex justify-content-between align-items-start mb-2">
+        <span class="eq-kpi-label">Remaining Budget</span>
+        <span class="eq-kpi-icon" style="background: {% if summary.cards.is_over_budget %}var(--eq-rose-soft){% else %}var(--eq-emerald-soft){% endif %}; color: {% if summary.cards.is_over_budget %}var(--eq-rose){% else %}var(--eq-emerald){% endif %};">
+          <i class="bi bi-shield-check"></i>
+        </span>
+      </div>
+      <div class="eq-kpi-value {% if summary.cards.is_over_budget %}text-danger{% endif %}" data-testid="card-remaining-budget">
+        {{ summary.cards.remaining_budget|money:currency_code }}
+      </div>
+      <div class="small mt-1">
+        {% if summary.cards.budget_source == 'unset' %}
+        <span class="text-muted">No active limit</span>
+        {% elif summary.cards.is_over_budget %}
+        <span class="badge text-bg-danger">Over Budget</span>
+        {% else %}
+        <span class="text-success fw-semibold">On Track</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 4 Required Spending Windows -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3">
+    <div class="eq-period-card" style="border-left-color: #0ea5e9;">
+      <div class="text-muted small fw-semibold">Today's Spending</div>
+      <div class="fs-4 fw-bold mt-1" data-testid="period-today">{{ summary.periods.today_spending|money:currency_code }}</div>
+      <div class="text-muted" style="font-size: 0.76rem;">Daily activity</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="eq-period-card" style="border-left-color: #8b5cf6;">
+      <div class="text-muted small fw-semibold">This Week's Spending</div>
+      <div class="fs-4 fw-bold mt-1" data-testid="period-week">{{ summary.periods.week_spending|money:currency_code }}</div>
+      <div class="text-muted" style="font-size: 0.76rem;">Mon &ndash; Today</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="eq-period-card" style="border-left-color: #4f46e5;">
+      <div class="text-muted small fw-semibold">This Month's Spending</div>
+      <div class="fs-4 fw-bold mt-1" data-testid="period-this-month">{{ summary.periods.this_month_spending|money:currency_code }}</div>
+      <div class="small mt-1">
+        {% if summary.periods.mom_change_pct > 0 %}
+        <span class="text-danger"><i class="bi bi-arrow-up"></i> {{ summary.periods.mom_change_pct }}% vs last month</span>
+        {% elif summary.periods.mom_change_pct < 0 %}
+        <span class="text-success"><i class="bi bi-arrow-down"></i> {{ summary.periods.mom_change_pct|abs_val }}% vs last month</span>
+        {% else %}
+        <span class="text-muted">Flat vs last month</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="eq-period-card" style="border-left-color: #64748b;">
+      <div class="text-muted small fw-semibold">Last Month's Spending</div>
+      <div class="fs-4 fw-bold mt-1" data-testid="period-last-month">{{ summary.periods.last_month_spending|money:currency_code }}</div>
+      <div class="text-muted" style="font-size: 0.76rem;">Previous month benchmark</div>
+    </div>
+  </div>
+</div>
+
+<!-- Budget Alerts Banner (if any) -->
+{% if summary.budget_alerts %}
+<div class="alert alert-warning border-0 shadow-sm d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+  <div>
+    <i class="bi bi-exclamation-triangle-fill me-2"></i>
+    <strong>Budget Alert:</strong>
+    {% for al in summary.budget_alerts %}
+      <span class="badge {% if al.status == 'exceeded' %}text-bg-danger{% else %}text-bg-warning{% endif %} me-1">
+        {{ al.category_name }}: {{ al.percent_used }}% used
+      </span>
+    {% endfor %}
+  </div>
+  <a href="{% url 'finance:budgets' %}" class="btn btn-sm btn-outline-dark">Review Budgets</a>
+</div>
+{% endif %}
+
+<!-- Interactive Charts Row 1 -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-8">
+    <div class="eq-card p-4 h-100">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+          <h2 class="h6 fw-bold mb-0">Income, Expenses & Savings Trend</h2>
+          <small class="text-muted">Switch period resolution to analyze cashflow dynamically</small>
+        </div>
+        <div class="btn-group btn-group-sm" role="group">
+          <button type="button" class="btn btn-outline-primary" data-dash-period="daily">Daily</button>
+          <button type="button" class="btn btn-outline-primary" data-dash-period="weekly">Weekly</button>
+          <button type="button" class="btn btn-outline-primary active" data-dash-period="monthly">Monthly</button>
+          <button type="button" class="btn btn-outline-primary" data-dash-period="yearly">Yearly</button>
+        </div>
+      </div>
+      <div class="eq-chart-box">
+        <canvas id="cashflowTrendChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="eq-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <h2 class="h6 fw-bold mb-0">Highest Spending Categories</h2>
+          <small class="text-muted">{{ summary.current_month }} distribution</small>
+        </div>
+        <a href="{% url 'finance:analytics' %}" class="small text-decoration-none">Deep Dive &rarr;</a>
+      </div>
+      {% if summary.top_categories %}
+      <div class="eq-chart-box-sm mb-3">
+        <canvas id="dashboardCategoryChart"></canvas>
+      </div>
+      {% else %}
+      <div class="text-center text-muted py-5">
+        <i class="bi bi-pie-chart fs-1 d-block mb-2 opacity-50"></i>
+        No expenses recorded this month yet.
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Row 2: Daily Burn Pace + Budget Progress + Top Categories -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="eq-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <h2 class="h6 fw-bold mb-0">Monthly Burn Rate vs Budget Pace</h2>
+          <small class="text-muted">Cumulative daily expenses in {{ summary.current_month }}</small>
+        </div>
+      </div>
+      <div class="eq-chart-box-sm">
+        <canvas id="dashboardBurnChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="eq-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <h2 class="h6 fw-bold mb-0">Monthly Budget Tracking</h2>
+          <small class="text-muted">Progress across overall & category caps</small>
+        </div>
+        <a href="{% url 'finance:budgets' %}" class="btn btn-sm btn-outline-primary">Manage Budgets</a>
+      </div>
+
+      {% if summary.budget_data.overall_budget %}
+      {% with ob=summary.budget_data.overall_budget %}
+      <div class="p-3 rounded-3 bg-light mb-3 border">
+        <div class="d-flex justify-content-between small fw-semibold mb-1">
+          <span>Overall Monthly Budget</span>
+          <span>{{ ob.spent|money:currency_code }} / {{ ob.amount|money:currency_code }} ({{ ob.percent_used }}%)</span>
+        </div>
+        <div class="progress" style="height: 10px;">
+          <div class="progress-bar {% if ob.status == 'exceeded' %}bg-danger{% elif ob.status == 'warning' %}bg-warning{% else %}bg-success{% endif %}"
+               style="width: {{ ob.progress_bar_pct }}%;"></div>
+        </div>
+      </div>
+      {% endwith %}
+      {% endif %}
+
+      {% for cb in summary.budget_data.category_budgets|slice:":4" %}
+      <div class="mb-3">
+        <div class="d-flex justify-content-between align-items-center small mb-1">
+          <span class="fw-semibold">
+            <i class="bi {{ cb.icon }} me-1" style="color: {{ cb.color }};"></i>{{ cb.category_name }}
+          </span>
+          <span class="text-muted">{{ cb.spent|money:currency_code }} / {{ cb.amount|money:currency_code }}</span>
+        </div>
+        <div class="progress" style="height: 7px;">
+          <div class="progress-bar {% if cb.status == 'exceeded' %}bg-danger{% elif cb.status == 'warning' %}bg-warning{% else %}bg-primary{% endif %}"
+               style="width: {{ cb.progress_bar_pct }}%;"></div>
+        </div>
+      </div>
+      {% empty %}
+      {% if not summary.budget_data.overall_budget %}
+      <div class="text-center text-muted py-4">
+        <i class="bi bi-bullseye fs-2 d-block mb-2 opacity-50"></i>
+        No budgets configured for {{ summary.current_month }}.
+        <div class="mt-2"><a href="{% url 'finance:budgets' %}" class="btn btn-sm btn-primary">Create Monthly Budget</a></div>
+      </div>
+      {% endif %}
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<!-- Row 3: Recent Transactions & Savings Goals -->
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="eq-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <h2 class="h6 fw-bold mb-0">Recent Transactions</h2>
+          <small class="text-muted">Latest personal entries</small>
+        </div>
+        <a href="{% url 'finance:transactions' %}" class="btn btn-sm btn-outline-secondary">View All</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table eq-table align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Title</th>
+              <th>Category</th>
+              <th>Method</th>
+              <th class="text-end">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for tx in summary.recent_transactions %}
+            <tr>
+              <td class="text-muted small">{{ tx.date|local_dt:"%d %b" }}</td>
+              <td>
+                <div class="fw-semibold">{{ tx.title }}</div>
+              </td>
+              <td>
+                <span class="badge rounded-pill text-bg-light border">
+                  <i class="bi {{ tx.category_icon }} me-1" style="color: {{ tx.category_color }};"></i>{{ tx.category_name }}
+                </span>
+              </td>
+              <td class="small text-muted">{{ tx.payment_method }}</td>
+              <td class="text-end fw-bold {% if tx.type == 'income' %}text-success{% else %}text-danger{% endif %}">
+                {% if tx.type == 'income' %}+{% else %}-{% endif %}{{ tx.amount|money:currency_code }}
+              </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="5" class="text-center text-muted py-4">
+                No transactions yet. Use the <strong>+ Income</strong> or <strong>- Expense</strong> button above to record your first entry.
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="eq-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h6 fw-bold mb-0">Savings Goals</h2>
+        <a href="{% url 'finance:savings' %}" class="small text-decoration-none">Manage &rarr;</a>
+      </div>
+      {% for g in goals %}
+      <div class="p-3 rounded-3 border mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <span class="fw-semibold small">{{ g.title }}</span>
+          <span class="badge {% if g.status == 'completed' %}text-bg-success{% else %}text-bg-light border{% endif %}">{{ g.percent_complete }}%</span>
+        </div>
+        <div class="small text-muted mb-2">{{ g.current_amount|money:currency_code }} of {{ g.target_amount|money:currency_code }}</div>
+        <div class="progress" style="height: 6px;">
+          <div class="progress-bar bg-success" style="width: {{ g.percent_complete }}%;"></div>
+        </div>
+      </div>
+      {% empty %}
+      <div class="text-center text-muted py-4 small">
+        No savings goals yet. <a href="{% url 'finance:savings' %}">Create one</a> to track milestones!
+      </div>
+      {% endfor %}
+
+      <hr class="my-3">
+      <div class="d-grid gap-2">
+        <a href="{% url 'reports:export_excel' %}" class="btn btn-outline-success btn-sm">
+          <i class="bi bi-file-earmark-excel me-1"></i> Quick Export Excel Report
+        </a>
+        <a href="{% url 'reports:export_pdf' %}" class="btn btn-outline-danger btn-sm">
+          <i class="bi bi-file-earmark-pdf me-1"></i> Quick Export PDF Statement
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% include "finance/_tx_modals.html" %}
+<script id="dashboardAnalyticsData" type="application/json">{{ analytics_json|safe }}</script>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/dashboard.js' %}?v=20261230final1"></script>
+{% endblock %}
+
+

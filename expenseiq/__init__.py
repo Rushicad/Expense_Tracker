@@ -1,0 +1,1 @@
+"""ExpenseIQ Django project package."""
